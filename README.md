@@ -28,7 +28,7 @@ Import this repository and leave Root Directory empty. The included `vercel.json
 - Export every unique pixel colour as a CSV with pixel counts.
 - Switch between light and dark mode. Your preference is saved in the browser.
 
-Focus a point and use the arrow keys to move one pixel, or Shift and an arrow key to move ten. Press Escape to cancel a drag. Right-click a point to choose Move point or Keep here. Keep here locks its image position until you unlock it. For an off-screen point, Move point lets you place it in the visible image with a click. Shift+F10 opens the same menu from the keyboard.
+Focus a point and use the arrow keys to move one pixel, or Shift and an arrow key to move ten. Press Escape to cancel a drag. Right-click a point to choose Move point or Keep here. Keep here locks its image position until you unlock it. Move point brings an off-screen point into the visible image so you can drag it. Shift+F10 opens the same menu from the keyboard.
 
 Focus the image view to use + and - for zoom, 0 for Fit, or arrow keys to pan. Samples outside the zoomed view stay connected to dots at the image edge. Select a dot to jump to its sample. Exports always include the full image.
 
