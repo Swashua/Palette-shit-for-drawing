@@ -2,7 +2,7 @@
 
 Pick colours from an image. Upload, drop or paste a picture, then drag the points to sample its pixels. Hex codes, colour names and swatches update as you move.
 
-[Open Palette](https://palette-image-studio-joshua.grandcoati14.chatgpt.site)
+[Open Palette](https://palletehelper.vercel.app/)
 
 ## Run locally
 
@@ -28,11 +28,11 @@ Import this repository and leave Root Directory empty. The included `vercel.json
 - Export every unique pixel colour as a CSV with pixel counts.
 - Switch between light and dark mode. Your preference is saved in the browser.
 
-Focus a point and use the arrow keys to move one pixel, or Shift and an arrow key to move ten. Press Escape to cancel a drag. Right-click a point to choose Move point or Keep here. Keep here locks its image position until you unlock it. Move point brings an off-screen point into the visible image so you can drag it. Shift+F10 opens the same menu from the keyboard.
+Focus a point and use the arrow keys to move one pixel, or Shift and an arrow key to move ten. Press Escape to cancel a drag. Right-click a point to choose Move point or Keep here. Keep here locks its image position until you unlock it, even when you change the palette size. Move point brings an off-screen point into the visible image so you can drag it. Shift+F10 opens the same menu from the keyboard. Enter or Space opens the menu for a visible point or jumps to a point outside the zoomed view.
 
 Focus the image view to use + and - for zoom, 0 for Fit, or arrow keys to pan. Samples outside the zoomed view stay connected to dots at the image edge. Select a dot to jump to its sample. Exports always include the full image.
 
-Images are processed in your browser. Colour names are approximate. Images can be up to 20 MB and 40 megapixels; pixels with alpha below 128 are skipped. Moving a point replaces its original coverage percentage with "Picked".
+Images are processed in your browser. Colour names are approximate. Images can be up to 20 MB and 40 megapixels. Fully transparent pixels are skipped. Animated images are sampled and displayed as a still frame. Moving a point replaces its original coverage percentage with "Picked".
 
 ## Checks
 
