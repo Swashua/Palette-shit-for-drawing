@@ -10,6 +10,7 @@ let imageView={zoom:1,x:.5,y:.5},imagePan=null;
 const full = document.createElement('canvas'), ctx = full.getContext('2d', {willReadFrequently:true});
 const small = document.createElement('canvas'), sc = small.getContext('2d', {willReadFrequently:true});
 let palette = [], pixels = [], count = 6, currentName = 'Misty mountains.jpg', busy = false, picked = null, currentURL = null, generation = 0;
+let relocatingPoint=null,menuPoint=null;
 let draggedPoint=null,pointFrame=0,pendingPoint=null,suppressImageClickUntil=0;
 const named = {
  'Snow':'fffafa','Ivory':'fffff0','White':'ffffff','Pearl':'eae6dc','Silver':'c0c0c0','Cloud grey':'d6d9dc','Ash grey':'a5aaa8','Slate grey':'708090','Charcoal':'36454f','Black':'000000','Ink blue':'282d43','Midnight blue':'191970','Navy':'000080','Steel blue':'4682b4','Sky blue':'87ceeb','Powder blue':'b0e0e6','Cornflower':'6495ed','Royal blue':'4169e1','Cobalt':'0047ab','Ocean blue':'0077be','Teal':'008080','Turquoise':'40e0d0','Aqua':'00ffff','Seafoam':'9fe2bf','Sage':'9aa98a','Eucalyptus':'728c76','Olive':'808000','Moss green':'5b7042','Forest green':'228b22','Pine green':'184b3b','Fern green':'4f7942','Hunter green':'355e3b','Deep olive':'3d4429','Lime green':'32cd32','Chartreuse':'7fff00','Pistachio':'93c572','Mint':'aaf0d1','Pale green':'c6dbbd','Emerald':'50c878','Jade':'00a86b','Lemon':'fff44f','Golden yellow':'ffdf00','Mustard':'d4a017','Ochre':'cc7722','Marigold':'eaa221','Apricot':'fbceb1','Peach':'ffcba4','Sand':'c2b280','Wheat':'f5deb3','Beige':'d8cbb3','Taupe':'8b8071','Stone':'a49e8d','Umber':'635147','Chocolate':'7b3f00','Chestnut':'954535','Rust':'b7410e','Copper':'b87333','Terracotta':'cb6843','Burnt orange':'cc5500','Tangerine':'f28500','Coral':'ff7f50','Salmon':'fa8072','Scarlet':'ff2400','Crimson':'dc143c','Burgundy':'800020','Wine':'722f37','Rose':'e8a6af','Dusty pink':'c9959d','Blush':'f2c1d1','Pink':'ffc0cb','Hot pink':'ff69b4','Magenta':'ff00ff','Fuchsia':'c154c1','Mauve':'b784a7','Lilac':'c8a2c8','Lavender':'c4b4e2','Wisteria':'9d8fc4','Periwinkle':'ccccff','Amethyst':'9966cc','Violet':'8f00ff','Purple':'800080','Plum':'673147','Eggplant':'483248','Dusk':'63627c','Blue grey':'8e9caa','Mist':'c8d1cf','Deep teal':'214a4a','Khaki':'bdb76b','Olive grey':'757660','Lichen':'a4ad8d','Bottle green':'223b2d','Fog':'e0e2dc','Graphite':'464a48'
@@ -44,7 +45,7 @@ function extract(k){
  }).sort((a,b)=>b.share-a.share);
 }
 async function analyse(){
- if(draggedPoint)finishPointDrag(null,true);
+ closePointMenu();cancelRelocation();if(draggedPoint)finishPointDrag(null,true);
  const ticket=++generation;setBusy(true);await new Promise(r=>setTimeout(r,40));
  try{const result=extract(count);if(ticket!==generation)return;palette=result;picked=null;render();}catch(e){toast('Could not analyse this image. Try a smaller JPG or PNG.');console.error(e);}finally{if(ticket===generation)setBusy(false);}
 }
@@ -98,14 +99,41 @@ function layout(){
   if(!group){group=svgElement('g');group.setAttribute('class','point-handle');group.dataset.index=c.index;const pin=svgElement('circle');pin.setAttribute('class','pin');const hit=svgElement('circle');hit.setAttribute('class','pin-hit');hit.setAttribute('r','14');hit.setAttribute('tabindex','0');hit.setAttribute('role','button');hit.dataset.index=c.index;group.append(pin,hit);handles.append(group);}
   oldHandles.delete(c.index);group.style.opacity='1';const [pin,hit]=group.children;
   const active=draggedPoint?.index===c.index;group.classList.toggle('drag-active',active);
-  group.classList.toggle('offscreen-point',!!c.offscreen);hit.setAttribute('r',c.offscreen?'9':'14');
+  group.classList.toggle('offscreen-point',!!c.offscreen);group.classList.toggle('locked-point',!!c.locked);hit.setAttribute('r',c.offscreen?'9':'14');
   for(const circle of [pin,hit]){circle.setAttribute('cx',c.px);circle.setAttribute('cy',c.py);}
   pin.setAttribute('r',active?7:c.index===-1?6:5);pin.setAttribute('fill',c.hex);
-  hit.setAttribute('aria-label',c.offscreen?`Show ${c.hex}, ${c.name}. Outside the current view.`:`Move ${c.index===-1?'picked colour':'colour point '+(c.index+1)}: ${c.hex}, ${c.name}. Use arrow keys; Shift moves ten pixels.`);
+  hit.setAttribute('aria-haspopup','menu');hit.setAttribute('aria-label',c.locked?`Locked ${c.hex}, ${c.name}. Right-click to move.`:c.offscreen?`Show ${c.hex}, ${c.name}. Outside the current view.`:`Move ${c.index===-1?'picked colour':'colour point '+(c.index+1)}: ${c.hex}, ${c.name}. Use arrow keys; Shift moves ten pixels.`);
  }
  oldHandles.forEach(e=>e.remove());
 }
 function colourPoint(index){return index===-1?picked:palette[index];}
+function closePointMenu(restoreFocus=false){
+ const index=menuPoint;menuPoint=null;$('#pointMenu').hidden=true;
+ if(restoreFocus&&index!==null)svg.querySelector(`.pin-hit[data-index="${index}"]`)?.focus({preventScroll:true});
+}
+function openPointMenu(hit,x,y){
+ if(busy||draggedPoint||imagePan)return;
+ menuPoint=Number(hit.dataset.index);const point=colourPoint(menuPoint);if(!point)return;
+ const menu=$('#pointMenu');$('#pointMenuColour').textContent=`${point.hex}, ${point.name}`;menu.hidden=false;
+ menu.style.left=Math.max(8,Math.min(x,window.innerWidth-menu.offsetWidth-8))+'px';menu.style.top=Math.max(8,Math.min(y,window.innerHeight-menu.offsetHeight-8))+'px';$('#pointMove').focus({preventScroll:true});
+}
+function cancelRelocation(){relocatingPoint=null;stage.classList.remove('placing-point');updateZoomControls();}
+$('#pointMove').onclick=()=>{
+ const index=menuPoint,point=colourPoint(index);if(!point)return;const outside=svg.querySelector(`.point-handle[data-index="${index}"]`)?.classList.contains('offscreen-point');
+ point.locked=false;closePointMenu();cancelRelocation();
+ if(outside){relocatingPoint=index;stage.classList.add('placing-point');updateZoomControls();toast('Click the image to place this point. Escape cancels.');}
+ else{layout();svg.querySelector(`.pin-hit[data-index="${index}"]`)?.focus({preventScroll:true});toast('Point unlocked. Drag it to change its colour.');}
+};
+$('#pointKeep').onclick=()=>{const point=colourPoint(menuPoint);if(point)point.locked=true;closePointMenu(true);cancelRelocation();layout();toast('Point kept here. Right-click to move it again.');};
+stage.addEventListener('contextmenu',event=>{const hit=event.target.closest?.('.pin-hit');if(!hit)return;event.preventDefault();openPointMenu(hit,event.clientX,event.clientY);});
+document.addEventListener('pointerdown',event=>{if(!event.target.closest?.('#pointMenu'))closePointMenu();});
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'){if(!$('#pointMenu').hidden){event.preventDefault();closePointMenu(true);}cancelRelocation();}
+ const hit=event.target.closest?.('.pin-hit');if(hit&&(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10')){event.preventDefault();const r=hit.getBoundingClientRect();openPointMenu(hit,r.right,r.bottom);}
+ if(!$('#pointMenu').hidden&&['ArrowDown','ArrowUp','Home','End'].includes(event.key)){event.preventDefault();const buttons=[$('#pointMove'),$('#pointKeep')];(event.key==='Home'?buttons[0]:event.key==='End'?buttons[1]:buttons[document.activeElement===buttons[0]?1:0]).focus();}
+ if(event.key==='Tab'&&!$('#pointMenu').hidden)closePointMenu();
+});
+window.addEventListener('resize',()=>closePointMenu());window.addEventListener('scroll',()=>closePointMenu(),true);
 function showEdgePoint(hit){
  const point=colourPoint(Number(hit.dataset.index));if(!point||busy||draggedPoint||imagePan)return;
  imageView=PaletteViewport.clamp({zoom:imageView.zoom,x:point.x,y:point.y});layout();
@@ -142,19 +170,20 @@ function finishPointDrag(event,cancel=false){
 }
 stage.addEventListener('pointerdown',event=>{
  const hit=event.target.closest?.('.pin-hit');if(!hit||busy||draggedPoint||event.button!==0)return;
- if(hit.closest('.offscreen-point'))return;
+ if(relocatingPoint!==null)return;
+ if(hit.closest('.offscreen-point')||colourPoint(Number(hit.dataset.index))?.locked)return;
  const index=Number(hit.dataset.index),point=colourPoint(index);if(!point)return;
  event.preventDefault();event.stopPropagation();hit.focus({preventScroll:true});const r=photo.getBoundingClientRect();draggedPoint={index,pointerId:event.pointerId,before:{...point},offsetX:event.clientX-r.left-point.x*r.width,offsetY:event.clientY-r.top-point.y*r.height};stage.classList.add('is-point-dragging');stage.setPointerCapture(event.pointerId);layout();
 });
 stage.addEventListener('pointermove',event=>{if(!draggedPoint||event.pointerId!==draggedPoint.pointerId)return;event.preventDefault();pendingPoint={x:event.clientX,y:event.clientY};if(!pointFrame)pointFrame=requestAnimationFrame(()=>{pointFrame=0;flushPoint();});});
-stage.addEventListener('click',event=>{const hit=event.target.closest?.('.offscreen-point .pin-hit');if(hit)showEdgePoint(hit);});
+stage.addEventListener('click',event=>{const hit=event.target.closest?.('.offscreen-point .pin-hit');if(hit&&!colourPoint(Number(hit.dataset.index))?.locked)showEdgePoint(hit);});
 stage.addEventListener('pointerup',event=>finishPointDrag(event));
 stage.addEventListener('pointercancel',event=>finishPointDrag(event,true));
 stage.addEventListener('lostpointercapture',event=>{if(draggedPoint?.pointerId===event.pointerId)finishPointDrag(null,true);});
 window.addEventListener('blur',()=>finishPointDrag(null,true));
 document.addEventListener('keydown',event=>{
  if(event.key==='Escape'&&draggedPoint){event.preventDefault();finishPointDrag(null,true);return;}
- const hit=event.target.closest?.('.pin-hit'),moves={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+ const hit=event.target.closest?.('.pin-hit');if(hit&&colourPoint(Number(hit.dataset.index))?.locked)return;const moves={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
  if(hit?.closest('.offscreen-point')){if(event.key==='Enter'||event.key===' '){event.preventDefault();showEdgePoint(hit);}return;}
  if(!hit||!moves[event.key]||busy||draggedPoint)return;event.preventDefault();const index=Number(hit.dataset.index),point=colourPoint(index);if(!point)return;const [dx,dy]=moves[event.key],step=event.shiftKey?10:1;samplePoint(index,Math.floor(point.x*full.width)+dx*step,Math.floor(point.y*full.height)+dy*step,true);
 });
@@ -167,6 +196,7 @@ function paintImageView(){
 }
 function updateZoomControls(points=pointData()){
  $('#zoomLevel').value=Math.round(imageView.zoom*100)+'%';$('#zoomLevel').textContent=Math.round(imageView.zoom*100)+'%';$('#zoomOut').disabled=busy||imageView.zoom<=1;$('#zoomIn').disabled=busy||imageView.zoom>=8;$('#zoomFit').disabled=busy||imageView.zoom<=1;
+ if(relocatingPoint!==null){$('#viewHint').textContent='Click the image to place the point. Escape cancels.';return;}
  const outside=points.some(point=>point.offscreen);
  $('#viewHint').textContent=imageView.zoom>1?(outside?'Drag to pan. Select an edge dot to jump to its sample.':'Drag image to pan.'):'Drag a point to sample a colour.';
 }
@@ -187,13 +217,13 @@ imageViewport.addEventListener('keydown',event=>{
 function finishImagePan(event,cancel=false){
  if(!imagePan||event&&event.pointerId!==imagePan.pointerId)return;const pan=imagePan;imagePan=null;if(cancel)imageView=pan.before;imageViewport.classList.remove('is-panning');if(imageViewport.hasPointerCapture(pan.pointerId))imageViewport.releasePointerCapture(pan.pointerId);if(pan.moved)suppressImageClickUntil=performance.now()+300;layout();
 }
-imageViewport.addEventListener('pointerdown',event=>{if(busy||draggedPoint||imagePan||imageView.zoom<=1||event.button!==0)return;event.preventDefault();imageViewport.focus({preventScroll:true});imagePan={pointerId:event.pointerId,x:event.clientX,y:event.clientY,before:{...imageView},moved:false};imageViewport.setPointerCapture(event.pointerId);});
+imageViewport.addEventListener('pointerdown',event=>{if(busy||draggedPoint||imagePan||relocatingPoint!==null||imageView.zoom<=1||event.button!==0)return;event.preventDefault();imageViewport.focus({preventScroll:true});imagePan={pointerId:event.pointerId,x:event.clientX,y:event.clientY,before:{...imageView},moved:false};imageViewport.setPointerCapture(event.pointerId);});
 imageViewport.addEventListener('pointermove',event=>{if(!imagePan||event.pointerId!==imagePan.pointerId)return;const dx=event.clientX-imagePan.x,dy=event.clientY-imagePan.y;if(!imagePan.moved&&Math.hypot(dx,dy)<3)return;event.preventDefault();imagePan.moved=true;imageViewport.classList.add('is-panning');const r=imageViewport.getBoundingClientRect();imageView=PaletteViewport.clamp({...imagePan.before,x:imagePan.before.x-dx/(r.width*imagePan.before.zoom),y:imagePan.before.y-dy/(r.height*imagePan.before.zoom)});layout();});
 imageViewport.addEventListener('pointerup',event=>finishImagePan(event));imageViewport.addEventListener('pointercancel',event=>finishImagePan(event,true));imageViewport.addEventListener('lostpointercapture',event=>{if(imagePan?.pointerId===event.pointerId)finishImagePan(null,true);});
 window.addEventListener('blur',()=>finishImagePan(null,true));document.addEventListener('keydown',event=>{if(event.key==='Escape'&&imagePan){event.preventDefault();finishImagePan(null,true);}});
 
 async function loadImage(source,name,description){
- if(busy)return;setBusy(true);const img=new Image();
+ if(busy)return;closePointMenu();cancelRelocation();setBusy(true);const img=new Image();
  try{
   img.src=source;await img.decode();if(img.naturalWidth*img.naturalHeight>40000000)throw new Error('This image is too large. Please use an image under 40 megapixels.');
   const incoming=document.createElement('canvas');incoming.width=img.naturalWidth;incoming.height=img.naturalHeight;const incomingCtx=incoming.getContext('2d');incomingCtx.drawImage(img,0,0);
@@ -214,7 +244,7 @@ $('#copyAll').onclick=()=>copy(palette.map(c=>c.hex).join(', '));
 $('#toggleLines').onclick=()=>{const off=stage.classList.toggle('no-lines');$('#toggleLines').textContent=off?'Show annotations':'Hide annotations';$('#toggleLines').setAttribute('aria-pressed',String(!off));};
 imageViewport.onclick=e=>{
  if(busy||draggedPoint||imagePan||performance.now()<suppressImageClickUntil)return;const r=photo.getBoundingClientRect();const x=Math.min(full.width-1,Math.max(0,Math.floor((e.clientX-r.left)/r.width*full.width))),y=Math.min(full.height-1,Math.max(0,Math.floor((e.clientY-r.top)/r.height*full.height)));const p=ctx.getImageData(x,y,1,1).data;
- if(p[3]<128)return toast('This pixel is transparent. Pick a visible part of the image.');const c=Array.from(p).slice(0,3);picked={rgb:c,hex:hex(c),name:nameColour(c),x:(x+.5)/full.width,y:(y+.5)/full.height,share:0};
+ if(p[3]<128)return toast('This pixel is transparent. Pick a visible part of the image.');if(relocatingPoint!==null){const index=relocatingPoint;if(samplePoint(index,x,y)){cancelRelocation();layout();toast('Point moved. Drag it to adjust.');}return;}const c=Array.from(p).slice(0,3);picked={rgb:c,hex:hex(c),name:nameColour(c),x:(x+.5)/full.width,y:(y+.5)/full.height,share:0};
  stage.classList.remove('no-lines');$('#toggleLines').textContent='Hide annotations';$('#toggleLines').setAttribute('aria-pressed','true');layout();toast(`${picked.hex}, ${picked.name} (exact pixel)`);
 };
 let dragDepth=0;
